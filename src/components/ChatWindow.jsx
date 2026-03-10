@@ -25,6 +25,8 @@ const ChatWindow = ({ group, currentUser }) => {
     // Task State
     const [showTaskModal, setShowTaskModal] = useState(false);
     const [taskTitle, setTaskTitle] = useState('');
+    const [taskDescription, setTaskDescription] = useState('');
+    const [taskAssignee, setTaskAssignee] = useState('all');
     const [taskDeadline, setTaskDeadline] = useState('');
 
     // Add Member State
@@ -172,6 +174,8 @@ const ChatWindow = ({ group, currentUser }) => {
         try {
             const taskData = {
                 title: taskTitle,
+                description: taskDescription,
+                assigneeId: taskAssignee,
                 deadline: taskDeadline,
                 status: 'pending',
                 createdBy: currentUser.id,
@@ -192,6 +196,8 @@ const ChatWindow = ({ group, currentUser }) => {
 
             setTasks(updatedTasks);
             setTaskTitle('');
+            setTaskDescription('');
+            setTaskAssignee('all');
             setTaskDeadline('');
             setShowTaskModal(false);
         } catch (error) {
@@ -307,6 +313,34 @@ const ChatWindow = ({ group, currentUser }) => {
         if (!timestamp) return '';
         const date = timestamp._seconds ? new Date(timestamp._seconds * 1000) : new Date(timestamp);
         return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    };
+
+    const getSenderName = (msg) => {
+        if (msg.senderName) return msg.senderName;
+        const idMapping = {
+            'hr-admin-1': 'HR Manager',
+            'finance-admin-1': 'Finance Manager',
+            'legal-admin-1': 'Legal Manager',
+            'production-admin-1': 'Production Manager',
+            'quality-admin-1': 'Quality Manager',
+            'cluster-admin-1': 'Cluster Manager',
+            'branch-admin-1': 'Branch Manager',
+            'retail-admin-1': 'Retail Manager',
+            'admin-1': 'Super Admin'
+        };
+        return idMapping[msg.senderId] || 'User';
+    };
+
+    const formatDateSeparator = (timestamp) => {
+        if (!timestamp) return '';
+        const date = timestamp._seconds ? new Date(timestamp._seconds * 1000) : new Date(timestamp);
+        const today = new Date();
+        const yesterday = new Date();
+        yesterday.setDate(today.getDate() - 1);
+
+        if (date.toDateString() === today.toDateString()) return 'Today';
+        if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+        return date.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
     };
 
     const renderPoll = (msg) => {
@@ -437,16 +471,27 @@ const ChatWindow = ({ group, currentUser }) => {
                                         <p>No messages yet. Say hello!</p>
                                     </div>
                                 ) : (
-                                    messages.map((msg) => {
+                                    messages.map((msg, index) => {
                                         const isOwn = msg.senderId === currentUser.id;
+                                        const msgDate = formatDateSeparator(msg.timestamp);
+                                        const prevMsgDate = index > 0 ? formatDateSeparator(messages[index - 1].timestamp) : null;
+                                        const showDateSeparator = msgDate !== prevMsgDate;
+
                                         return (
-                                            <div key={msg.id} className={`message ${isOwn ? 'sent' : 'received'} ${msg.type === 'poll' ? 'poll-message' : ''}`}>
-                                                {!isOwn && <span className="message-sender">{msg.senderName}</span>}
-                                                {msg.type === 'poll' ? renderPoll(msg) :
-                                                    (msg.type === 'image' || msg.type === 'video') ? renderMedia(msg) :
-                                                        <div className="message-content">{msg.content}</div>
-                                                }
-                                                {msg.type !== 'poll' && <span className="message-time">{formatTime(msg.timestamp)}</span>}
+                                            <div key={msg.id}>
+                                                {showDateSeparator && (
+                                                    <div className="date-separator">
+                                                        <span>{msgDate}</span>
+                                                    </div>
+                                                )}
+                                                <div className={`message ${isOwn ? 'sent' : 'received'} ${msg.type === 'poll' ? 'poll-message' : ''}`}>
+                                                    {!isOwn && <span className="message-sender">{getSenderName(msg)}</span>}
+                                                    {msg.type === 'poll' ? renderPoll(msg) :
+                                                        (msg.type === 'image' || msg.type === 'video') ? renderMedia(msg) :
+                                                            <div className="message-content">{msg.content}</div>
+                                                    }
+                                                    {msg.type !== 'poll' && <span className="message-time">{formatTime(msg.timestamp)}</span>}
+                                                </div>
                                             </div>
                                         );
                                     })
@@ -524,8 +569,9 @@ const ChatWindow = ({ group, currentUser }) => {
                                             </div>
                                             <div className="task-details">
                                                 <h4>{task.title}</h4>
+                                                {task.description && <p className="task-description" style={{ fontSize: '13px', color: '#666', marginTop: '4px', marginBottom: '8px', lineHeight: '1.4' }}>{task.description}</p>}
                                                 <div className="task-meta">
-                                                    <span><FiUser /> {employees.find(e => e.employeeId === task.assigneeId)?.name || task.assigneeId || 'Unassigned'}</span>
+                                                    <span><FiUser /> {employees.find(e => e.employeeId === task.assigneeId)?.name || task.assigneeId || 'Assigned to all in the group'}</span>
                                                     <span><FiClock /> {task.deadline}</span>
                                                 </div>
                                                 {task.status === 'completed' && <span className="completed-label">✓ Completed</span>}
@@ -671,6 +717,28 @@ const ChatWindow = ({ group, currentUser }) => {
                                     placeholder="What needs to be done?"
                                     required
                                 />
+                            </div>
+                            <div className="form-group">
+                                <label>Description</label>
+                                <textarea
+                                    value={taskDescription}
+                                    onChange={(e) => setTaskDescription(e.target.value)}
+                                    placeholder="Detailed description of the task..."
+                                    style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #ddd', minHeight: '80px', boxSizing: 'border-box', fontFamily: 'inherit', resize: 'vertical' }}
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Assign To</label>
+                                <select
+                                    value={taskAssignee}
+                                    onChange={(e) => setTaskAssignee(e.target.value)}
+                                    style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #ddd', boxSizing: 'border-box' }}
+                                >
+                                    <option value="all">All Team Members</option>
+                                    {getResolvedMembers().map(m => (
+                                        <option key={m.id} value={m.id}>{m.name} {m.designation ? `(${m.designation})` : ''}</option>
+                                    ))}
+                                </select>
                             </div>
                             <div className="form-group">
                                 <label>Deadline</label>
